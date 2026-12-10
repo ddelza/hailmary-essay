@@ -2,6 +2,7 @@ const DB_URL = 'https://gwangsu-on-default-rtdb.firebaseio.com';
 const AUTH_KEY = 'hailmaryAuth';
 const TEXT_IDS = ['oneline', 'scene', 'after'];
 let cfg = null, student = null, server = null, stars = 0, picks = [];
+let demo = false; // 교사 체험 모드: 서버에도 기기에도 저장하지 않음
 let savedSnap = '', timer = null, chain = Promise.resolve();
 const $ = id => document.getElementById(id);
 
@@ -110,6 +111,16 @@ async function enter(s) {
   }
 }
 
+function startDemo() {
+  demo = true; server = null;
+  student = { id: 'demo', name: '체험', grade: 3, ban: 'demo', num: 0 };
+  fill(null); savedSnap = snap();
+  $('whoLabel').textContent = '선생님 체험 중';
+  $('demoBar').classList.remove('hidden');
+  $('stepLogin').classList.add('hidden'); $('stepWrite').classList.remove('hidden');
+  drawStatus(); scrollTo(0, 0);
+}
+
 /* 저장 */
 function drawStatus() {
   const b = $('statusBadge');
@@ -117,9 +128,10 @@ function drawStatus() {
   else if (server) { b.className = 'badge warn'; b.textContent = '작성 중 · 아직 제출 전'; }
   else { b.className = 'badge none'; b.textContent = '작성 전'; }
   $('saveLabel').textContent = server ? `${fmt(server.updatedAt)}에 저장됨` : '쓰는 동안 자동으로 저장돼요.';
+  if (demo) $('saveLabel').textContent = '체험 모드라 저장되지 않아요.';
 }
 function changed() {
-  if (!student) return;
+  if (!student || demo) return;
   try { localStorage.setItem(localKey(), JSON.stringify({ d: collect(), at: Date.now() })); } catch (e) {}
   $('saveLabel').textContent = '저장 대기 중...';
   clearTimeout(timer);
@@ -133,6 +145,10 @@ function save(submit) {
 async function doSave(submit) {
   if (!student) return;
   const s = snap();
+  if (demo) {
+    if (submit) { server = { status: 'submitted', submittedAt: Date.now(), updatedAt: Date.now() }; drawStatus(); }
+    return;
+  }
   if (!submit && s === savedSnap) {
     try { localStorage.removeItem(localKey()); } catch (e) {}
     drawStatus(); return;
@@ -178,11 +194,12 @@ async function onSubmit() {
   }
   const btn = $('submitBtn'); btn.disabled = true; btn.textContent = '제출 중...';
   clearTimeout(timer);
-  try { await save(true); toast('제출했어요. 수고했어요! 🚀'); }
+  try { await save(true); toast(demo ? '체험 제출이에요. 실제로는 저장되지 않았어요.' : '제출했어요. 수고했어요! 🚀'); }
   catch (e) { $('submitError').textContent = '제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; }
   finally { btn.disabled = false; btn.textContent = '제출하기'; }
 }
 async function onLogout() {
+  if (demo) { location.reload(); return; }
   clearTimeout(timer);
   try { await save(false); }
   catch (e) { if (!confirm('아직 저장하지 못한 글이 있어요. 이 기기에만 남아 있는데 그래도 나갈까요?')) return; }
@@ -190,11 +207,12 @@ async function onLogout() {
 }
 
 $('loginBtn').onclick = onLogin;
+$('demoBtn').onclick = startDemo;
 $('submitBtn').onclick = onSubmit;
 $('logoutBtn').onclick = onLogout;
 ['inputId', 'inputName'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) onLogin(); }));
 $('stepWrite').addEventListener('input', changed);
-window.addEventListener('beforeunload', e => { if (student && snap() !== savedSnap) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (student && !demo && snap() !== savedSnap) { e.preventDefault(); e.returnValue = ''; } });
 
 (async () => {
   let s = null;

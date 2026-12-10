@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>프로젝트 헤일메리 소감문</title>
-<link rel="stylesheet" href="common.css?v=2">
+<link rel="stylesheet" href="common.css?v=3">
 </head>
 <body>
 <header class="hero">
@@ -31,9 +31,14 @@
     <input type="text" id="inputName" autocomplete="off" placeholder="예: 홍길동">
     <div class="error-msg" id="loginError" role="alert"></div>
     <button class="btn" id="loginBtn">입장하기</button>
+    <div class="demo-entry">
+      <button class="btn ghost small" id="demoBtn">교사 체험하기</button>
+      <span class="meta">선생님용이에요. 쓴 글이 저장되지 않아요.</span>
+    </div>
   </div>
 
   <div id="stepWrite" class="hidden">
+    <div id="demoBar" class="demo-bar hidden">교사 체험 모드 · 쓴 글은 저장되지 않아요. 학생은 ‘나가기’를 누르고 학번으로 입장하세요.</div>
     <div class="card row" style="padding:12px 16px">
       <b id="whoLabel"></b><span id="statusBadge" class="badge none">작성 전</span>
       <span class="spacer"></span>
@@ -80,6 +85,6 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="questions.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
