@@ -48,14 +48,11 @@ function drawPicks() {
     $('t_' + t.key).setAttribute('aria-pressed', on);
     $('box_' + t.key).classList.toggle('hidden', !on);
   });
-  $('pickLabel').textContent = `${picks.length} / ${PICK_COUNT}개 고름`;
+  $('pickLabel').textContent = `${picks.length}개 고름`;
 }
 function togglePick(key) {
   if (picks.includes(key)) picks = picks.filter(k => k !== key);
-  else if (picks.length >= PICK_COUNT) {
-    toast(`${PICK_COUNT}개까지 고를 수 있어요. 고른 주제를 한 번 더 누르면 빠져요.`);
-    return;
-  } else picks = [...picks, key];
+  else picks = [...picks, key];
   drawPicks(); changed();
 }
 
@@ -162,9 +159,9 @@ function missing() {
   if (!d.stars) return ['별점을 골라 주세요.', 'stars'];
   if (!d.oneline.trim()) return ['한 줄 평을 써 주세요.', 'oneline'];
   if (!d.scene.trim()) return ['기억에 남는 장면을 써 주세요.', 'scene'];
-  if (d.picks.length < PICK_COUNT) return [`생각 넓히기 주제를 ${PICK_COUNT}개 골라 주세요.`, 'topics'];
+  if (d.picks.length < PICK_MIN) return [`생각 넓히기 주제를 ${PICK_MIN}개 이상 골라 주세요.`, 'topics'];
   for (const k of d.picks) {
-    if (!d.answers[k]) return [`‘${TOPICS.find(t => t.key === k).title}’에 생각을 써 주세요.`, 'a_' + k];
+    if (!d.answers[k]) return [`‘${TOPICS.find(t => t.key === k).title}’에 생각을 써 주세요. 쓰지 않을 주제는 카드를 한 번 더 누르면 빠져요.`, 'a_' + k];
   }
   if (!d.after.trim()) return ['‘영화를 보고 난 뒤의 나’를 써 주세요.', 'after'];
   return null;

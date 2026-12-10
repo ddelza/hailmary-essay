@@ -10,6 +10,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:'Pretendard','No
 .wrap.wide{max-width:1200px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
 .card h2{font-size:1.15rem;margin:0 0 4px}
+.notice{background:#fff4d6;border:1px solid #e3c069;border-radius:12px;padding:14px 18px;margin-bottom:16px}
+.notice b{font-size:1.08rem}
+.notice p{margin:4px 0 0}
 .desc{color:var(--muted);margin:0 0 12px;font-size:.95rem}
 label{display:block;font-weight:600;margin:10px 0 6px}
 input[type=text],input[type=password],select,textarea{width:100%;padding:11px 12px;font:inherit;color:inherit;border:1px solid #bdbab2;border-radius:8px;background:#fff}
