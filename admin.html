@@ -22,6 +22,25 @@
   .doc h3{margin:16px 0 4px;font-size:1rem;color:var(--accent)}
   .doc .q{color:var(--muted);font-size:.9rem;margin:0 0 4px}
   .doc .a{white-space:pre-wrap;margin:0;line-height:1.8;overflow-wrap:anywhere}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tabs button{border:1px solid #bdbab2;background:#fff;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
+  .tabs button[aria-selected=true]{background:var(--space);border-color:var(--space);color:#fff}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chips button{border:1px solid #bdbab2;background:#fff;border-radius:99px;padding:6px 14px;font:inherit;cursor:pointer;color:var(--ink)}
+  .chips button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);font-weight:700}
+  .chips .win{color:#8a5c08;font-size:.85rem}
+  .ask{font-weight:700;margin:12px 0 2px}
+  .essay{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:12px;background:#fff}
+  .essay.short{border-color:#e3c069}
+  .essay.winner{border:2px solid #d98a00;background:#fffaf0}
+  .essay .head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+  .essay .body{white-space:pre-wrap;line-height:1.8;margin:0;overflow-wrap:anywhere}
+  .mark{border:1px solid #bdbab2;background:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:.9rem;cursor:pointer;color:var(--ink)}
+  .mark[aria-pressed=true].star{background:#fff4d6;border-color:#d98a00}
+  .mark[aria-pressed=true].trophy{background:#d98a00;border-color:#d98a00;color:#fff;font-weight:700}
+  .opts{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .opts label{display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:400}
+  #summary table td{white-space:normal}
   #printArea{display:none}
   @media print{
     body{background:#fff}
@@ -43,6 +62,11 @@
     <button class="btn" id="pwBtn">입장</button>
   </div>
   <div id="stepMain" class="hidden">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabBan" aria-selected="true">반별 보기</button>
+      <button role="tab" id="tabTopic" aria-selected="false">주제별 보기 · 시상</button>
+    </div>
+    <div id="banView">
     <div class="card row">
       <select id="banSelect" aria-label="반" style="width:200px"></select>
       <button class="btn ghost small" id="reloadBtn">새로고침</button>
@@ -58,6 +82,24 @@
         <thead><tr><th>번호</th><th>이름</th><th>상태</th><th>별점</th><th>한 줄 평</th><th>고른 주제</th><th>글자 수</th><th>제출 시각</th></tr></thead>
         <tbody id="tbody"></tbody>
       </table></div>
+    </div>
+    </div>
+
+    <div id="topicView" class="hidden">
+      <div class="card">
+        <div class="row"><b>주제 고르기</b><span class="spacer"></span><button class="btn ghost small" id="reloadBtn2">새로고침</button><span class="meta" id="loadLabel2"></span></div>
+        <div class="chips" id="chips" style="margin-top:10px"></div>
+        <div class="opts">
+          <label><input type="checkbox" id="optHide"> 이름 가리기 (공정하게 읽기)</label>
+          <label><input type="checkbox" id="optStar"> ☆ 후보만 보기</label>
+          <label>정렬 <select id="optSort" style="width:auto;padding:4px 8px"><option value="len">긴 글부터</option><option value="ban">반·번호 순</option></select></label>
+        </div>
+      </div>
+      <div class="card">
+        <div id="topicHead"></div>
+        <div id="essayList"></div>
+      </div>
+      <div class="card" id="summary"></div>
     </div>
   </div>
 </main>
@@ -78,6 +120,7 @@
 <script>
 const DB_URL = 'https://gwangsu-on-default-rtdb.firebaseio.com', PASSWORD = '1234';
 let cfg = null, roster = {}, essays = {}, openId = null;
+let awards = {}, curTopic = TOPICS[0].key, view = 'ban';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const topic = k => TOPICS.find(t => t.key === k) || { title: k, ask: '' };
@@ -111,10 +154,11 @@ function start() { $('stepPw').classList.add('hidden'); $('stepMain').classList.
 async function loadAll() {
   try {
     cfg = cfg || await getJson('config/current');
-    const [r, e] = await Promise.all([getJson(`years/${cfg.year}/students`), getJson(`years/${cfg.year}/hailmary`)]);
-    roster = r || {}; essays = e || {};
-    $('loadLabel').textContent = `${fmt(Date.now())} 기준`;
+    const [r, e, a] = await Promise.all([getJson(`years/${cfg.year}/students`), getJson(`years/${cfg.year}/hailmary`), getJson(`years/${cfg.year}/hailmaryAwards`)]);
+    roster = r || {}; essays = e || {}; awards = a || {};
+    $('loadLabel').textContent = $('loadLabel2').textContent = `${fmt(Date.now())} 기준`;
     drawBans(); drawList();
+    if (view === 'topic') drawTopic();
   } catch (err) { $('loadLabel').textContent = '불러오지 못했어요. 새로고침을 눌러 주세요.'; }
 }
 function banKeys() {
@@ -201,6 +245,109 @@ function csvText() {
   }));
   return '﻿' + lines.map(r => r.map(q).join(',')).join('\r\n');
 }
+/* ---- 주제별 보기 · 시상 ---- */
+// awards/{주제} = { winner: '반|학번', star: { '반|학번': true } }  (반 = 3-1 형태)
+const keyOf = (ban, id) => `${ban}|${id}`;
+const awardOf = k => awards[k] || {};
+function entries(k) {
+  const out = [];
+  Object.entries(essays).forEach(([ban, list]) => {
+    if (ban.endsWith('-T')) return;
+    Object.entries(list).forEach(([id, e]) => {
+      const text = answerOf(e, k);
+      if (done(e) && picksOf(e).includes(k) && text.trim()) out.push({ ban, id, e, text, len: text.replace(/\s/g, '').length, key: keyOf(ban, id) });
+    });
+  });
+  return out;
+}
+function who(x) { return `${x.ban.split('-')[1]}반 ${x.e.num}번 ${x.e.name}`; }
+function findEntry(key) { const [ban, id] = key.split('|'); const e = (essays[ban] || {})[id]; return e ? { ban, id, e, key } : null; }
+function drawChips() {
+  $('chips').innerHTML = TOPICS.map(t => {
+    const won = awardOf(t.key).winner ? ' <span class="win">🏆</span>' : '';
+    return `<button aria-pressed="${t.key === curTopic}" data-k="${t.key}">${t.icon} ${esc(t.title)} <b>${entries(t.key).length}</b>${won}</button>`;
+  }).join('');
+}
+function drawTopic() {
+  drawChips();
+  const t = topic(curTopic), aw = awardOf(curTopic), stars = aw.star || {};
+  const hide = $('optHide').checked;
+  let list = entries(curTopic);
+  const total = list.length;
+  if ($('optStar').checked) list = list.filter(x => stars[x.key] || aw.winner === x.key);
+  list.sort($('optSort').value === 'len' ? (a, b) => b.len - a.len : (a, b) => a.ban.localeCompare(b.ban, 'ko', { numeric: true }) || (+a.e.num - +b.e.num));
+  const nStar = Object.keys(stars).length;
+  const w = aw.winner && findEntry(aw.winner);
+  $('topicHead').innerHTML = `<h2 style="margin:0">${t.icon} ${esc(t.title)}</h2>
+    <p class="ask">${esc(t.ask)}</p>
+    <p class="meta" style="margin:0">${total}편 · 후보 ${nStar}편 · 수상 ${w ? (hide ? '정함' : esc(who(w))) : '아직 안 정함'}</p>`;
+  $('essayList').innerHTML = list.map((x, i) => {
+    const isW = aw.winner === x.key, isS = !!stars[x.key];
+    const other = !isW && Object.entries(awards).filter(([k, a]) => k !== curTopic && a.winner === x.key).map(([k]) => topic(k).title);
+    return `<article class="essay${isW ? ' winner' : ''}${x.len < 40 ? ' short' : ''}" data-key="${esc(x.key)}">
+      <div class="head"><b>${hide ? '글 ' + (i + 1) : esc(who(x))}</b><span class="meta">공백 제외 ${x.len}자</span>
+        ${other && other.length ? `<span class="badge warn">${hide ? '다른 주제 수상' : '이미 수상: ' + esc(other.join(', '))}</span>` : ''}
+        <span class="spacer"></span>
+        <button class="mark star" data-act="star" aria-pressed="${isS}">${isS ? '★ 후보' : '☆ 후보'}</button>
+        <button class="mark trophy" data-act="win" aria-pressed="${isW}">🏆 ${isW ? '수상작' : '수상 정하기'}</button></div>
+      <p class="body">${esc(x.text)}</p></article>`;
+  }).join('') || '<p class="meta">보여 줄 글이 없어요.</p>';
+  drawSummary();
+}
+function drawSummary() {
+  const hide = $('optHide').checked;
+  const rows = TOPICS.map(t => {
+    const w = awardOf(t.key).winner && findEntry(awardOf(t.key).winner);
+    return `<tr><td>${t.icon} ${esc(t.title)}</td><td>${entries(t.key).length}편</td><td>${Object.keys(awardOf(t.key).star || {}).length}</td>
+      <td>${w ? (hide ? '정함' : '<b>' + esc(who(w)) + '</b>') : '<span class="meta">아직</span>'}</td></tr>`;
+  }).join('');
+  $('summary').innerHTML = `<div class="row"><h2 style="margin:0">수상 결과</h2><span class="spacer"></span>
+      <button class="btn ghost small" id="printAwards">수상작 인쇄</button></div>
+    <table style="margin-top:8px"><thead><tr><th>주제</th><th>글</th><th>후보</th><th>수상</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('printAwards').onclick = printAwards;
+}
+async function saveAward(k, a) {
+  const r = await fetch(`${DB_URL}/years/${cfg.year}/hailmaryAwards/${k}.json`, { method: 'PUT', body: JSON.stringify(a) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+async function mark(key, act) {
+  const before = JSON.stringify(awardOf(curTopic));
+  const a = JSON.parse(before); a.star = a.star || {};
+  if (act === 'star') { if (a.star[key]) delete a.star[key]; else a.star[key] = true; }
+  else if (a.winner === key) delete a.winner;
+  else {
+    if (a.winner && !confirm('이 주제의 수상작을 이 글로 바꿀까요?')) return;
+    a.winner = key; a.star[key] = true;
+  }
+  if (!Object.keys(a.star).length) delete a.star;
+  awards[curTopic] = a; drawTopic();
+  try { await saveAward(curTopic, a); }
+  catch (e) { awards[curTopic] = JSON.parse(before); drawTopic(); toast('저장하지 못했어요. 다시 눌러 주세요.'); }
+}
+function printAwards() {
+  const docs = TOPICS.map(t => {
+    const w = awardOf(t.key).winner && findEntry(awardOf(t.key).winner);
+    if (!w) return '';
+    return `<article class="doc"><div class="meta">프로젝트 헤일메리 소감문 · 주제별 수상작</div>
+      <h2>${t.icon} ${esc(t.title)}</h2><p class="q">${esc(t.ask)}</p>
+      <h3>${esc(who(w))}</h3><p class="a">${esc(answerOf(w.e, t.key))}</p></article>`;
+  }).join('');
+  if (!docs) { toast('아직 정한 수상작이 없어요.'); return; }
+  $('printArea').innerHTML = docs; window.print();
+}
+function setView(v) {
+  view = v;
+  $('tabBan').setAttribute('aria-selected', v === 'ban'); $('tabTopic').setAttribute('aria-selected', v === 'topic');
+  $('banView').classList.toggle('hidden', v !== 'ban'); $('topicView').classList.toggle('hidden', v !== 'topic');
+  if (v === 'topic') drawTopic();
+}
+$('tabBan').onclick = () => setView('ban');
+$('tabTopic').onclick = () => setView('topic');
+$('chips').onclick = e => { const b = e.target.closest('button'); if (b) { curTopic = b.dataset.k; drawTopic(); scrollTo(0, 0); } };
+$('essayList').onclick = e => { const b = e.target.closest('button[data-act]'); if (b) mark(b.closest('.essay').dataset.key, b.dataset.act); };
+['optHide', 'optStar', 'optSort'].forEach(id => { $(id).onchange = drawTopic; });
+$('reloadBtn2').onclick = loadAll;
+
 $('pwBtn').onclick = checkPw;
 $('pwInput').onkeydown = e => { if (e.key === 'Enter') checkPw(); };
 $('reloadBtn').onclick = loadAll;
@@ -222,7 +369,7 @@ $('csvBtn').onclick = () => {
   a.download = '헤일메리_소감문.csv'; a.click();
 };
 if (sessionStorage.getItem('hailmaryAdmin') === '1') start();
-setInterval(() => { if (!$('stepMain').classList.contains('hidden') && !$('dlg').open && !document.hidden) loadAll(); }, 30000);
+setInterval(() => { if (view === 'ban' && !$('stepMain').classList.contains('hidden') && !$('dlg').open && !document.hidden) loadAll(); }, 30000);
 </script>
 </body>
 </html>
